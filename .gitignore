@@ -37,6 +37,12 @@ yarn-error.log*
 # Commons Copilot runtime state (cursor files and mock store)
 .commons-copilot/
 
+# Spacebase1 SDK local state (private keys, enrollment, welcome mat)
+.intent-space/
+
+# Vendored marketplace (cloned from sky-valley/claude-code-marketplace)
+/marketplace/
+
 # vercel
 .vercel
 

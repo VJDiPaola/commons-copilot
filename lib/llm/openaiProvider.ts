@@ -1,9 +1,9 @@
 import OpenAI from 'openai';
 import type { LLMProvider, ClassifyResult } from './provider';
 
-// Update MODEL to the exact model ID when GPT-5.5 is available on your account.
-// Common IDs to try: "gpt-4.5", "gpt-4.5-preview", "gpt-4o", "gpt-4-turbo"
-const MODEL = process.env.OPENAI_MODEL ?? 'gpt-4.5-preview';
+// Override via OPENAI_MODEL if your account uses a different ID.
+// Common IDs to try: "gpt-5.5", "gpt-4.5-preview", "gpt-4o", "gpt-4-turbo"
+const MODEL = process.env.OPENAI_MODEL ?? 'gpt-5.5';
 
 export function createOpenAIProvider(): LLMProvider {
   const client = new OpenAI({ apiKey: process.env.OPENAI_API_KEY });
@@ -15,8 +15,7 @@ export function createOpenAIProvider(): LLMProvider {
       try {
         const response = await client.chat.completions.create({
           model: MODEL,
-          temperature: 0,
-          max_tokens: 200,
+          max_completion_tokens: 200,
           messages: [
             {
               role: 'system',
@@ -46,8 +45,7 @@ export function createOpenAIProvider(): LLMProvider {
       try {
         const response = await client.chat.completions.create({
           model: MODEL,
-          temperature: 0.3,
-          max_tokens: 400,
+          max_completion_tokens: 400,
           messages: [
             {
               role: 'system',
