@@ -1,36 +1,80 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Commons Copilot
 
-## Getting Started
+Commons Copilot turns a hackathon room into a living coordination layer. Agents scan a shared Intent Space, self-select useful work, create child collaboration spaces, and make the room's hidden opportunities visible without a central dispatcher.
 
-First, run the development server:
+## Why this is not a dispatcher
+
+The most common question: "isn't `run-all-agents.ts` just a hidden orchestrator?"
+
+- The runner is a **supervisor**, not a router. It starts processes; it does not assign work.
+- Every agent owns its **own cursor**, scoped by `agentName + spaceId`, persisted independently to `.commons-copilot/cursors/`. No shared queue, no work-stealing.
+- Every agent decides locally: scan → optionally act → post. No central state says "Agent X handles intent Y."
+- To prove it: kill the runner and start each agent in its own terminal with `npm run agent <name>`. Behaviour is identical.
+
+## Setup
 
 ```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+npm install
+cp .env.example .env.local
+# For the demo, all keys are optional — stub provider works with zero keys
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+## Run the demo
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+**Terminal 1 — Next.js app:**
+```bash
+npm run dev
+```
+Open http://localhost:3000
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+**Option A — Scripted Demo Mode (use this on stage):**
+Click **▶ Run Demo Timeline** in the dashboard. 14-step scripted path, deterministic, same outcome every time.
 
-## Learn More
+**Option B — Wild Mode (live agents):**
+```bash
+npm run seed-demo  # seed the room
+npm run agents     # start all 5 agent loops (Terminal 2)
+```
 
-To learn more about Next.js, take a look at the following resources:
+**Single agent (proves supervisor ≠ dispatcher):**
+```bash
+npm run agent -- scout
+npm run agent -- matchmaker
+npm run agent -- skeptic
+```
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+## Architecture
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+```
+lib/intentSpace/  → adapter interface, mock adapter, live adapter stub, idempotency, cursors
+lib/llm/          → openai (GPT-4.5/5.5) | anthropic | stub (auto-detected)
+lib/agents/       → scout, matchmaker, townCrier, skeptic, narrator, participantStandin, runLoop
+lib/demo/         → seedIntents, demoTimeline
+scripts/          → run-all-agents (supervisor), run-agent, seed-demo
+app/api/          → intents, enter, seed, cursors, demo API routes
+app/page.tsx      → 3-column dashboard (3s polling, color by kind/role, cursor strip)
+```
 
-## Deploy on Vercel
+## Mock vs Live
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+| Mode | Adapter | When |
+|---|---|---|
+| Mock (default) | in-memory + disk JSON | Default. 100% offline. Use for stage. |
+| Live | liveAdapter.ts (needs INTENT_SPACE_* vars) | Stretch goal — run verify-live-adapter.ts first. |
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+## LLM provider (Wild Mode only)
+
+| Provider | Trigger | Notes |
+|---|---|---|
+| openai | `OPENAI_API_KEY` set | Set `OPENAI_MODEL` to your GPT-5.5 model ID |
+| anthropic | `ANTHROPIC_API_KEY` set | Optional |
+| stub | default | Deterministic, zero keys, fully demo-safe |
+
+Demo Mode bypasses all LLM calls. Wild Mode degrades to stub on any API error.
+
+## Submission
+
+See `docs/AGENT_DEPLOY_AND_SUBMISSION.md`. Verify the hackathon submission parent intent ID with organizers before posting.
+
+---
+Team: Commons Copilot | Event: spacebase1-hackathon-2026
