@@ -1,432 +1,423 @@
 'use client';
 
-import { useEffect, useState, useCallback, useRef } from 'react';
-import type { LocalIntent, AgentCursor } from '@/lib/intentSpace/adapter';
+import Link from 'next/link';
+import { FormEvent, useCallback, useEffect, useMemo, useState } from 'react';
+import type { LocalIntent } from '@/lib/intentSpace/adapter';
 
-// ─── Color maps ──────────────────────────────────────────────────────────────
+type ParticipantMode = 'need' | 'offer' | 'build';
 
-const KIND_COLORS: Record<string, string> = {
-  intent: 'bg-gray-700 border-gray-600',
-  match: 'bg-green-900 border-green-600',
-  critique: 'bg-red-900 border-red-600',
-  tag: 'bg-gray-800 border-gray-500',
-  summary: 'bg-blue-900 border-blue-600',
-  promise: 'bg-purple-900 border-purple-600',
-  accept: 'bg-purple-900 border-purple-500',
-  complete: 'bg-purple-800 border-purple-400',
-  decline: 'bg-orange-900 border-orange-600',
-  assess: 'bg-yellow-900 border-yellow-600',
+const MODES: Array<{ id: ParticipantMode; label: string; helper: string }> = [
+  { id: 'need', label: 'Need help', helper: 'Ask for a collaborator, unblocker, or review.' },
+  { id: 'offer', label: 'Can help', helper: 'Offer a skill, tool, credit, or fast build path.' },
+  { id: 'build', label: 'Building', helper: 'Share the project you want the room to notice.' },
+];
+
+const TAGS = ['frontend', 'backend', 'design', 'demo', 'data', 'evaluation', 'onboarding', 'story'];
+
+const MODE_STYLES: Record<ParticipantMode, string> = {
+  need: 'border-[#c44232] bg-[#fff7f2] text-[#5c150e]',
+  offer: 'border-[#245f73] bg-[#edf8fb] text-[#123b49]',
+  build: 'border-[#b88a16] bg-[#fff8df] text-[#4c3606]',
 };
 
-const ROLE_BADGE: Record<string, string> = {
-  human: 'bg-white text-gray-900',
-  scout: 'bg-cyan-500 text-black',
-  matchmaker: 'bg-green-500 text-black',
-  'town-crier': 'bg-blue-500 text-black',
-  skeptic: 'bg-red-500 text-black',
-  narrator: 'bg-purple-500 text-white',
-  'participant-standin': 'bg-yellow-400 text-black',
-};
+function getMode(intent: LocalIntent): ParticipantMode {
+  const payloadMode = intent.payload?.participantMode;
+  if (payloadMode === 'need' || payloadMode === 'offer' || payloadMode === 'build') {
+    return payloadMode;
+  }
 
-const KIND_BADGE: Record<string, string> = {
-  match: 'bg-green-600 text-white',
-  critique: 'bg-red-600 text-white',
-  summary: 'bg-blue-600 text-white',
-  tag: 'bg-gray-600 text-white',
-  promise: 'bg-purple-600 text-white',
-  accept: 'bg-purple-500 text-white',
-  complete: 'bg-purple-400 text-black',
-  decline: 'bg-orange-600 text-white',
-  intent: 'bg-gray-600 text-white',
-  assess: 'bg-yellow-600 text-black',
-};
-
-// ─── Components ───────────────────────────────────────────────────────────────
-
-function Badge({ label, color }: { label: string; color: string }) {
-  return (
-    <span className={`inline-block px-2 py-0.5 rounded text-xs font-bold uppercase tracking-wide ${color}`}>
-      {label}
-    </span>
-  );
+  const text = intent.content.toLowerCase();
+  if (/\b(can build|can help|offer|have|skilled|credits)\b/.test(text)) return 'offer';
+  if (/\b(need|stuck|looking for|help|blocked)\b/.test(text)) return 'need';
+  return 'build';
 }
 
-function ConfidencePill({ confidence }: { confidence: number }) {
-  const muted = confidence < 0.6;
-  return (
-    <span className={`inline-block px-1.5 py-0.5 rounded text-xs font-mono ${muted ? 'text-gray-500' : 'text-green-300'}`}>
-      {confidence.toFixed(2)}
-    </span>
-  );
+function formatTime(value: string) {
+  return new Date(value).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
 }
 
-function IntentCard({
-  intent,
-  selected,
-  onClick,
-  isNew,
-}: {
-  intent: LocalIntent;
-  selected: boolean;
-  onClick: () => void;
-  isNew: boolean;
-}) {
-  const colorClass = KIND_COLORS[intent.kind] ?? 'bg-gray-800 border-gray-600';
-  const roleBadge = intent.role ? ROLE_BADGE[intent.role] ?? 'bg-gray-500 text-white' : null;
-  const kindBadge = KIND_BADGE[intent.kind] ?? 'bg-gray-600 text-white';
-  const confidence = intent.payload?.confidence as number | undefined;
-
+function CubistRoomMark() {
   return (
-    <div
-      onClick={onClick}
-      className={`border rounded-lg p-3 mb-2 cursor-pointer transition-all duration-200 ${colorClass} ${
-        selected ? 'ring-2 ring-white' : 'hover:brightness-110'
-      } ${isNew ? 'opacity-0 animate-[fadeIn_0.3s_ease-in_forwards]' : ''}`}
+    <svg
+      viewBox="0 0 620 520"
+      role="img"
+      aria-label="Cubist room illustration"
+      className="h-full min-h-[340px] w-full"
     >
-      <div className="flex items-center gap-2 mb-1 flex-wrap">
-        <span className="text-xs text-gray-400 font-mono">{intent.author}</span>
-        <Badge label={intent.kind} color={kindBadge} />
-        {roleBadge && <Badge label={intent.role!} color={roleBadge} />}
-        {confidence !== undefined && <ConfidencePill confidence={confidence} />}
-        {!!intent.payload?.demo && <Badge label="demo" color="bg-yellow-600 text-black" />}
+      <rect width="620" height="520" fill="#f7f7f4" />
+      <path d="M56 432 L188 76 L325 443 Z" fill="#e1b436" stroke="#16130f" strokeWidth="7" />
+      <path d="M190 72 L558 155 L326 444 Z" fill="#245f73" stroke="#16130f" strokeWidth="7" />
+      <path d="M64 434 L328 444 L554 154 L531 446 Z" fill="#ffffff" stroke="#16130f" strokeWidth="7" />
+      <path d="M250 124 L424 109 L386 290 L226 302 Z" fill="#c44232" stroke="#16130f" strokeWidth="7" />
+      <path d="M251 125 L316 193 L226 303 Z" fill="#f6d66f" stroke="#16130f" strokeWidth="6" />
+      <path d="M319 194 L424 110 L386 290 Z" fill="#f7f7f4" stroke="#16130f" strokeWidth="6" />
+      <path d="M240 318 C292 260 366 262 421 329 L382 419 L270 414 Z" fill="#1f7a5f" stroke="#16130f" strokeWidth="7" />
+      <circle cx="284" cy="238" r="23" fill="#16130f" />
+      <circle cx="362" cy="218" r="18" fill="#16130f" />
+      <path d="M315 238 L344 310 L279 299 Z" fill="#f7f7f4" stroke="#16130f" strokeWidth="6" />
+      <path d="M254 349 C302 376 355 377 409 348" fill="none" stroke="#16130f" strokeWidth="7" />
+      <path d="M93 153 L181 98 L177 205 L105 231 Z" fill="#ffffff" stroke="#16130f" strokeWidth="7" />
+      <path d="M443 322 L540 267 L542 393 L445 424 Z" fill="#e7c1a7" stroke="#16130f" strokeWidth="7" />
+      <path d="M462 340 L525 306" stroke="#16130f" strokeWidth="6" />
+      <path d="M467 382 L528 356" stroke="#16130f" strokeWidth="6" />
+      <path d="M111 374 L190 360 L178 450 L102 447 Z" fill="#245f73" stroke="#16130f" strokeWidth="7" />
+      <path d="M104 162 L172 203" stroke="#16130f" strokeWidth="6" />
+      <path d="M131 122 L134 222" stroke="#16130f" strokeWidth="6" />
+      <path d="M68 454 H559" stroke="#16130f" strokeWidth="8" />
+    </svg>
+  );
+}
+
+function Stat({ label, value }: { label: string; value: string | number }) {
+  return (
+    <div className="border-l border-[#16130f] pl-4">
+      <div className="font-mono text-2xl text-[#16130f]">{value}</div>
+      <div className="text-sm text-[#5a5146]">{label}</div>
+    </div>
+  );
+}
+
+function IntentCard({ intent }: { intent: LocalIntent }) {
+  const mode = getMode(intent);
+  const label = MODES.find((item) => item.id === mode)?.label ?? 'Building';
+
+  return (
+    <article className="rounded-[8px] border border-[#16130f] bg-white p-4 shadow-[5px_5px_0_#16130f]">
+      <div className="mb-3 flex flex-wrap items-center gap-2">
+        <span className={`rounded-full border px-2.5 py-1 text-xs font-semibold ${MODE_STYLES[mode]}`}>
+          {label}
+        </span>
+        <span className="font-mono text-xs text-[#6b6257]">{formatTime(intent.createdAt)}</span>
       </div>
-      <p className="text-sm text-gray-200 whitespace-pre-wrap leading-relaxed line-clamp-3">
-        {intent.content}
-      </p>
+      <p className="text-sm font-semibold text-[#16130f]">{intent.author}</p>
+      <p className="mt-2 text-[15px] leading-6 text-[#2b261f]">{intent.content}</p>
       {intent.tags && intent.tags.length > 0 && (
-        <div className="flex flex-wrap gap-1 mt-1">
-          {intent.tags.map((t) => (
-            <span key={t} className="text-xs px-1.5 py-0.5 bg-gray-700 text-gray-300 rounded">
-              {t}
+        <div className="mt-4 flex flex-wrap gap-2">
+          {intent.tags.slice(0, 5).map((tag) => (
+            <span key={tag} className="rounded-full border border-[#b8ab98] px-2 py-0.5 text-xs text-[#5a5146]">
+              {tag}
             </span>
           ))}
         </div>
       )}
-      <div className="text-xs text-gray-500 mt-1">
-        {new Date(intent.createdAt).toLocaleTimeString()}
-        {intent.parentId && <span className="ml-2 text-gray-600">&darr; child</span>}
-      </div>
-    </div>
+    </article>
   );
 }
 
-function AgentCursorRow({ cursor }: { cursor: AgentCursor }) {
-  const statusColors: Record<string, string> = {
-    idle: 'text-gray-400',
-    scanning: 'text-cyan-400',
-    posting: 'text-green-400',
-    error: 'text-red-400',
-  };
+function MatchCard({ match }: { match: LocalIntent }) {
+  const confidence = typeof match.payload?.confidence === 'number' ? match.payload.confidence : undefined;
+
   return (
-    <div className="border border-gray-700 rounded p-2 mb-2 text-xs font-mono">
-      <div className="flex items-center justify-between mb-1">
-        <span className="text-white font-bold">{cursor.agentName}</span>
-        <span className={statusColors[cursor.status] ?? 'text-gray-400'}>{cursor.status}</span>
+    <article className="rounded-[8px] border border-[#16130f] bg-[#f2f8f8] p-4 shadow-[5px_5px_0_#245f73]">
+      <div className="mb-3 flex items-center justify-between gap-3">
+        <span className="rounded-full border border-[#245f73] bg-white px-2.5 py-1 text-xs font-semibold text-[#123b49]">
+          Match
+        </span>
+        {confidence !== undefined && (
+          <span className="font-mono text-xs text-[#123b49]">{Math.round(confidence * 100)}%</span>
+        )}
       </div>
-      <div className="text-gray-400">
-        lastScan: {cursor.lastScanAt ? new Date(cursor.lastScanAt).toLocaleTimeString() : '—'}
-      </div>
-      <div className="text-gray-500 truncate">
-        cursor: {cursor.cursor ? cursor.cursor.slice(0, 20) + '…' : '(none)'}
-      </div>
-    </div>
+      <p className="text-[15px] leading-6 text-[#1c2f35]">{match.content}</p>
+    </article>
   );
 }
 
-// ─── Main page ─────────────────────────────────────────────────────────────────
-
-export default function Dashboard() {
-  const [allIntents, setAllIntents] = useState<LocalIntent[]>([]);
-  const [cursors, setCursors] = useState<AgentCursor[]>([]);
-  const [selectedId, setSelectedId] = useState<string | null>(null);
-  const [childSpaceId, setChildSpaceId] = useState<string | null>(null);
-  const [childIntents, setChildIntents] = useState<LocalIntent[]>([]);
-  const [demoMode, setDemoMode] = useState(true);
+export default function ParticipantHome() {
+  const [intents, setIntents] = useState<LocalIntent[]>([]);
+  const [mode, setMode] = useState<ParticipantMode>('need');
+  const [author, setAuthor] = useState('');
+  const [content, setContent] = useState('');
+  const [selectedTags, setSelectedTags] = useState<string[]>(['demo']);
   const [status, setStatus] = useState('');
-  const [newIds, setNewIds] = useState<Set<string>>(new Set());
-  const prevIdsRef = useRef<Set<string>>(new Set());
+  const [isPosting, setIsPosting] = useState(false);
+  const [lastUpdated, setLastUpdated] = useState<Date | null>(null);
 
-  const fetchAll = useCallback(async () => {
-    try {
-      const [intentsRes, cursorsRes] = await Promise.all([
-        fetch('/api/intents/all'),
-        fetch('/api/cursors'),
-      ]);
-      const { intents } = await intentsRes.json();
-      const { cursors: c } = await cursorsRes.json();
-
-      if (intents) {
-        const incoming = intents as LocalIntent[];
-        const incomingIds = new Set(incoming.map((i: LocalIntent) => i.id));
-        const arrived = [...incomingIds].filter((id) => !prevIdsRef.current.has(id));
-        if (arrived.length > 0) {
-          setNewIds(new Set(arrived));
-          setTimeout(() => setNewIds(new Set()), 600);
-        }
-        prevIdsRef.current = incomingIds;
-        setAllIntents(incoming);
-      }
-      if (c) setCursors(c);
-    } catch {
-      // silent
-    }
-  }, []);
-
-  const fetchChildSpace = useCallback(async (spaceId: string) => {
-    try {
-      const res = await fetch(`/api/intents/all?spaceId=${spaceId}`);
-      const { intents } = await res.json();
-      if (intents) setChildIntents(intents);
-    } catch {
-      setChildIntents([]);
-    }
+  const fetchRoom = useCallback(async () => {
+    const res = await fetch('/api/intents/all', { cache: 'no-store' });
+    const data = await res.json();
+    setIntents(data.intents ?? []);
+    setLastUpdated(new Date());
   }, []);
 
   useEffect(() => {
-    fetchAll();
-    const t = setInterval(fetchAll, 3000);
-    return () => clearInterval(t);
-  }, [fetchAll]);
+    const firstLoad = window.setTimeout(() => {
+      fetchRoom().catch(() => setStatus('Could not load the room yet.'));
+    }, 0);
+    const timer = window.setInterval(() => {
+      fetchRoom().catch(() => undefined);
+    }, 3000);
+    return () => {
+      window.clearTimeout(firstLoad);
+      window.clearInterval(timer);
+    };
+  }, [fetchRoom]);
 
-  useEffect(() => {
-    if (!childSpaceId) return;
-    fetchChildSpace(childSpaceId);
-    const t = setInterval(() => fetchChildSpace(childSpaceId), 3000);
-    return () => clearInterval(t);
-  }, [childSpaceId, fetchChildSpace]);
+  const rootIntents = useMemo(
+    () =>
+      intents
+        .filter((intent) => intent.spaceId === 'root' && !intent.parentId)
+        .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()),
+    [intents],
+  );
 
-  const rootIntents = allIntents.filter((i) => i.spaceId === 'root' && !i.parentId);
-  const selectedIntent = allIntents.find((i) => i.id === selectedId);
-  const children = selectedId
-    ? allIntents.filter((i) => i.parentId === selectedId && i.spaceId === 'root')
-    : [];
-  const summaries = allIntents.filter((i) => i.kind === 'summary');
-  const latestSummary = summaries[summaries.length - 1];
+  const participantIntents = rootIntents.filter((intent) => intent.kind === 'intent');
+  const matches = rootIntents.filter((intent) => intent.kind === 'match').slice(0, 3);
+  const latestSummary = [...intents]
+    .filter((intent) => intent.kind === 'summary')
+    .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime())[0];
+  const activePeople = new Set(participantIntents.map((intent) => intent.author)).size;
+  const childPosts = intents.filter((intent) => intent.spaceId && intent.spaceId !== 'root').length;
 
-  const handleSeed = async () => {
-    setStatus('Seeding…');
+  const currentMode = MODES.find((item) => item.id === mode)!;
+
+  const toggleTag = (tag: string) => {
+    setSelectedTags((current) =>
+      current.includes(tag) ? current.filter((item) => item !== tag) : [...current, tag],
+    );
+  };
+
+  const submitIntent = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    const trimmedAuthor = author.trim();
+    const trimmedContent = content.trim();
+    if (!trimmedAuthor || !trimmedContent) {
+      setStatus('Name and intent are required.');
+      return;
+    }
+
+    setIsPosting(true);
+    setStatus('Posting to the room...');
+    try {
+      const res = await fetch('/api/intents', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          author: trimmedAuthor,
+          role: 'human',
+          kind: 'intent',
+          content: trimmedContent,
+          tags: selectedTags,
+          payload: { participantMode: mode },
+        }),
+      });
+
+      if (!res.ok) throw new Error('post failed');
+      setContent('');
+      setStatus('Posted. The room will pick it up on the next scan.');
+      await fetchRoom();
+    } catch {
+      setStatus('Post failed. Try again from the room or backstage.');
+    } finally {
+      setIsPosting(false);
+    }
+  };
+
+  const seedRoom = async () => {
+    setStatus('Loading demo room...');
     const res = await fetch('/api/seed', { method: 'POST' });
     const data = await res.json();
-    setStatus(`Seeded ${data.count ?? 0} intents`);
-    fetchAll();
-  };
-
-  const handleDemoStart = async () => {
-    setStatus('Starting demo timeline…');
-    const res = await fetch('/api/demo', {
-      method: 'POST',
-      body: JSON.stringify({ action: 'start' }),
-      headers: { 'Content-Type': 'application/json' },
-    });
-    const data = await res.json();
-    setStatus(data.ok ? 'Demo running — watch the intents arrive!' : data.error ?? 'Error');
-  };
-
-  const handleReset = async () => {
-    setStatus('Resetting…');
-    await fetch('/api/demo', {
-      method: 'POST',
-      body: JSON.stringify({ action: 'reset' }),
-      headers: { 'Content-Type': 'application/json' },
-    });
-    setSelectedId(null);
-    setChildSpaceId(null);
-    setChildIntents([]);
-    setAllIntents([]);
-    setStatus('Room reset');
-    fetchAll();
-  };
-
-  const handleEnter = async (intentId: string) => {
-    const res = await fetch('/api/enter', {
-      method: 'POST',
-      body: JSON.stringify({ intentId }),
-      headers: { 'Content-Type': 'application/json' },
-    });
-    const data = await res.json();
-    if (data.spaceId) {
-      setChildSpaceId(data.spaceId);
-      fetchChildSpace(data.spaceId);
-      setStatus(`Entered child space for ${intentId.slice(0, 12)}…`);
-    }
+    setStatus(`Loaded ${data.count ?? 0} demo posts.`);
+    await fetchRoom();
   };
 
   return (
-    <div className="min-h-screen bg-gray-950 text-gray-100 flex flex-col">
-      {/* Header */}
-      <header className="border-b border-gray-800 px-6 py-3 flex items-center justify-between">
-        <div>
-          <h1 className="text-xl font-bold tracking-tight">Commons Copilot</h1>
-          <p className="text-xs text-gray-500">Agents scan, self-select, coordinate — no dispatcher</p>
-        </div>
-        <div className="flex items-center gap-2 flex-wrap">
-          <button
-            onClick={() => setDemoMode((v) => !v)}
-            className={`px-3 py-1.5 rounded text-xs font-bold border ${
-              demoMode
-                ? 'bg-yellow-500 text-black border-yellow-400'
-                : 'bg-gray-800 text-gray-300 border-gray-600'
-            }`}
-          >
-            {demoMode ? '🎬 Demo Mode' : '🌀 Wild Mode'}
-          </button>
-          <button
-            onClick={handleSeed}
-            className="px-3 py-1.5 rounded text-xs font-semibold bg-gray-700 hover:bg-gray-600 border border-gray-600"
-          >
-            Seed Demo Room
-          </button>
-          <button
-            onClick={handleDemoStart}
-            className="px-3 py-1.5 rounded text-xs font-semibold bg-green-800 hover:bg-green-700 border border-green-600"
-          >
-            ▶ Run Demo Timeline
-          </button>
-          <button
-            onClick={handleReset}
-            className="px-3 py-1.5 rounded text-xs font-semibold bg-red-900 hover:bg-red-800 border border-red-700"
-          >
-            Reset Room
-          </button>
+    <div className="min-h-screen bg-[#f7f7f4] text-[#16130f]">
+      <header className="border-b border-[#16130f] bg-[#f7f7f4]">
+        <div className="mx-auto flex max-w-7xl items-center justify-between gap-4 px-5 py-4">
+          <Link href="/" className="font-mono text-sm font-bold text-[#16130f]">
+            Commons Copilot
+          </Link>
+          <nav className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => fetchRoom().catch(() => undefined)}
+              className="rounded-[8px] border border-[#16130f] bg-white px-3 py-2 text-sm font-semibold shadow-[3px_3px_0_#16130f] transition hover:translate-x-[1px] hover:translate-y-[1px] hover:shadow-[2px_2px_0_#16130f]"
+            >
+              Refresh
+            </button>
+            <Link
+              href="/backend"
+              className="rounded-[8px] border border-[#16130f] bg-[#16130f] px-3 py-2 text-sm font-semibold text-white shadow-[3px_3px_0_#c44232] transition hover:translate-x-[1px] hover:translate-y-[1px] hover:shadow-[2px_2px_0_#c44232]"
+            >
+              Backstage
+            </Link>
+          </nav>
         </div>
       </header>
 
-      {status && (
-        <div className="px-6 py-1.5 bg-gray-900 border-b border-gray-800 text-xs text-gray-400">
-          {status}
-        </div>
-      )}
-
-      {/* 3-column layout */}
-      <div className="flex flex-1 overflow-hidden" style={{ height: 'calc(100vh - 64px)' }}>
-        {/* LEFT: Room Commons */}
-        <aside className="w-1/3 border-r border-gray-800 overflow-y-auto p-4">
-          <div className="flex items-center justify-between mb-3">
-            <h2 className="text-sm font-bold text-gray-300 uppercase tracking-wider">Room Commons</h2>
-            <span className="text-xs text-gray-500">{rootIntents.length} intents</span>
-          </div>
-          {rootIntents.length === 0 && (
-            <p className="text-gray-600 text-sm text-center mt-8">
-              No intents yet — click &quot;Seed Demo Room&quot; or &quot;Run Demo Timeline&quot;
-            </p>
-          )}
-          {rootIntents.map((intent) => (
-            <IntentCard
-              key={intent.id}
-              intent={intent}
-              selected={selectedId === intent.id}
-              onClick={() => {
-                setSelectedId(intent.id);
-                setChildSpaceId(null);
-                setChildIntents([]);
-              }}
-              isNew={newIds.has(intent.id)}
-            />
-          ))}
-        </aside>
-
-        {/* MIDDLE: Selected Intent / Child Space */}
-        <main className="w-1/3 border-r border-gray-800 overflow-y-auto p-4">
-          {!selectedIntent ? (
-            <div className="flex items-center justify-center h-full text-gray-600 text-sm">
-              Select an intent to view its thread
-            </div>
-          ) : (
-            <>
-              <div className="mb-4">
-                <div className="flex items-center gap-2 mb-2">
-                  <h2 className="text-sm font-bold text-gray-300 uppercase tracking-wider">Selected Intent</h2>
-                  {selectedIntent.kind === 'match' && (
-                    <button
-                      onClick={() => handleEnter(selectedIntent.id)}
-                      className="text-xs px-2 py-1 bg-green-800 hover:bg-green-700 border border-green-600 rounded"
-                    >
-                      Enter Child Space →
-                    </button>
-                  )}
-                </div>
-                <IntentCard intent={selectedIntent} selected={false} onClick={() => {}} isNew={false} />
+      <main>
+        <section className="border-b border-[#16130f]">
+          <div className="mx-auto grid max-w-7xl gap-8 px-5 py-8 lg:grid-cols-[minmax(0,0.96fr)_minmax(340px,0.74fr)] lg:items-stretch">
+            <div className="flex flex-col justify-between gap-8">
+              <div>
+                <p className="font-mono text-sm text-[#6b3129]">Hackathon room</p>
+                <h1 className="mt-3 max-w-3xl text-5xl font-black leading-[1.02] text-[#16130f] sm:text-6xl">
+                  Find your useful overlap.
+                </h1>
+                <p className="mt-5 max-w-2xl text-lg leading-7 text-[#4f463b]">
+                  Post what you need, what you can offer, or what you are building. The room turns those signals into
+                  visible matches and focused collaboration spaces.
+                </p>
               </div>
 
-              {children.length > 0 && (
-                <div className="mb-4">
-                  <h3 className="text-xs font-bold text-gray-400 uppercase mb-2">Responses</h3>
-                  {children.map((c) => (
-                    <div key={c.id} className="ml-3 border-l-2 border-gray-700 pl-3">
-                      <IntentCard intent={c} selected={false} onClick={() => {}} isNew={newIds.has(c.id)} />
-                    </div>
-                  ))}
-                </div>
-              )}
-
-              {childSpaceId && (
-                <div>
-                  <h3 className="text-xs font-bold text-purple-400 uppercase mb-2">
-                    Child Collaboration Space
-                    <span className="ml-2 text-gray-600 font-mono normal-case text-xs">
-                      {childSpaceId.slice(0, 24)}…
-                    </span>
-                  </h3>
-                  {childIntents.length === 0 && (
-                    <p className="text-gray-600 text-xs">No posts yet in this space</p>
-                  )}
-                  {childIntents.map((c) => (
-                    <IntentCard key={c.id} intent={c} selected={false} onClick={() => {}} isNew={newIds.has(c.id)} />
-                  ))}
-                </div>
-              )}
-            </>
-          )}
-        </main>
-
-        {/* RIGHT: Agent Activity */}
-        <aside className="w-1/3 overflow-y-auto p-4">
-          <h2 className="text-sm font-bold text-gray-300 uppercase tracking-wider mb-3">Agent Activity</h2>
-
-          {/* Per-agent cursor strip */}
-          <div className="mb-4">
-            <h3 className="text-xs font-bold text-gray-500 uppercase mb-2">
-              Cursor Strip — proof of no shared queue
-            </h3>
-            {cursors.length === 0 && (
-              <p className="text-gray-600 text-xs">
-                Run <code className="bg-gray-800 px-1 rounded">npm run agents</code> to see independent cursors tick
-              </p>
-            )}
-            {cursors.map((c) => (
-              <AgentCursorRow key={`${c.agentName}__${c.spaceId}`} cursor={c} />
-            ))}
-          </div>
-
-          {latestSummary && (
-            <div className="mb-4">
-              <h3 className="text-xs font-bold text-blue-400 uppercase mb-2">Latest Room Digest</h3>
-              <div className="border border-blue-800 rounded p-3 bg-blue-950 text-xs text-blue-200 whitespace-pre-wrap leading-relaxed">
-                {latestSummary.content}
+              <div className="grid gap-4 sm:grid-cols-3">
+                <Stat label="people in view" value={activePeople} />
+                <Stat label="matches proposed" value={rootIntents.filter((intent) => intent.kind === 'match').length} />
+                <Stat label="child-space posts" value={childPosts} />
               </div>
             </div>
-          )}
 
-          <div>
-            <h3 className="text-xs font-bold text-gray-500 uppercase mb-2">
-              Recent Agent Posts ({allIntents.filter((i) => i.role && i.role !== 'human').length})
-            </h3>
-            {allIntents
-              .filter((i) => i.role && i.role !== 'human')
-              .slice(-15)
-              .reverse()
-              .map((intent) => (
-                <IntentCard
-                  key={intent.id}
-                  intent={intent}
-                  selected={false}
-                  onClick={() => setSelectedId(intent.id)}
-                  isNew={newIds.has(intent.id)}
-                />
+            <div className="relative overflow-hidden rounded-[8px] border border-[#16130f] bg-[#f7f7f4] shadow-[7px_7px_0_#16130f]">
+              <CubistRoomMark />
+            </div>
+          </div>
+        </section>
+
+        <section className="mx-auto grid max-w-7xl gap-8 px-5 py-8 lg:grid-cols-[minmax(340px,0.85fr)_minmax(0,1.15fr)]">
+          <form onSubmit={submitIntent} className="rounded-[8px] border border-[#16130f] bg-white p-5 shadow-[6px_6px_0_#16130f]">
+            <div className="flex items-center justify-between gap-4">
+              <div>
+                <h2 className="text-2xl font-black">Add your signal</h2>
+                <p className="mt-1 text-sm text-[#6b6257]">{currentMode.helper}</p>
+              </div>
+            </div>
+
+            <div className="mt-5 grid grid-cols-3 rounded-[8px] border border-[#16130f] bg-white p-1">
+              {MODES.map((item) => (
+                <button
+                  key={item.id}
+                  type="button"
+                  onClick={() => setMode(item.id)}
+                  className={`rounded-[6px] px-2 py-2 text-sm font-semibold transition ${
+                    mode === item.id ? 'bg-[#16130f] text-white' : 'text-[#4f463b] hover:bg-[#e9edf0]'
+                  }`}
+                >
+                  {item.label}
+                </button>
               ))}
+            </div>
+
+            <label className="mt-5 block text-sm font-semibold" htmlFor="author">
+              Name or team
+            </label>
+            <input
+              id="author"
+              value={author}
+              onChange={(event) => setAuthor(event.target.value)}
+              placeholder="participant-a"
+              className="mt-2 w-full rounded-[8px] border border-[#16130f] bg-white px-3 py-3 text-base outline-none focus:ring-2 focus:ring-[#245f73]"
+            />
+
+            <label className="mt-5 block text-sm font-semibold" htmlFor="intent">
+              Intent
+            </label>
+            <textarea
+              id="intent"
+              value={content}
+              onChange={(event) => setContent(event.target.value)}
+              placeholder="I am building..."
+              rows={6}
+              className="mt-2 w-full resize-none rounded-[8px] border border-[#16130f] bg-white px-3 py-3 text-base leading-6 outline-none focus:ring-2 focus:ring-[#245f73]"
+            />
+
+            <div className="mt-5">
+              <p className="text-sm font-semibold">Tags</p>
+              <div className="mt-2 flex flex-wrap gap-2">
+                {TAGS.map((tag) => {
+                  const selected = selectedTags.includes(tag);
+                  return (
+                    <button
+                      key={tag}
+                      type="button"
+                      onClick={() => toggleTag(tag)}
+                      className={`rounded-full border px-3 py-1.5 text-sm font-semibold transition ${
+                        selected
+                          ? 'border-[#16130f] bg-[#e1b436] text-[#16130f]'
+                          : 'border-[#b8ab98] bg-white text-[#5a5146] hover:border-[#16130f]'
+                      }`}
+                    >
+                      {tag}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            <button
+              type="submit"
+              disabled={isPosting}
+              className="mt-6 w-full rounded-[8px] border border-[#16130f] bg-[#c44232] px-4 py-3 text-base font-black text-white shadow-[4px_4px_0_#16130f] transition hover:translate-x-[1px] hover:translate-y-[1px] hover:shadow-[3px_3px_0_#16130f] disabled:cursor-not-allowed disabled:opacity-60"
+            >
+              {isPosting ? 'Posting...' : 'Post to room'}
+            </button>
+
+            <div className="mt-4 flex flex-wrap items-center justify-between gap-3 text-sm text-[#6b6257]">
+              <span>{status || (lastUpdated ? `Updated ${formatTime(lastUpdated.toISOString())}` : 'Room ready')}</span>
+              {participantIntents.length === 0 && (
+                <button type="button" onClick={seedRoom} className="font-semibold text-[#245f73] underline underline-offset-4">
+                  Load demo room
+                </button>
+              )}
+            </div>
+          </form>
+
+          <div className="grid gap-6">
+            <section>
+              <div className="mb-3 flex items-end justify-between gap-4">
+                <div>
+                  <p className="font-mono text-sm text-[#6b3129]">Live commons</p>
+                  <h2 className="text-2xl font-black">What the room is saying</h2>
+                </div>
+                <span className="font-mono text-sm text-[#6b6257]">{participantIntents.length} posts</span>
+              </div>
+
+              {participantIntents.length === 0 ? (
+                <div className="rounded-[8px] border border-dashed border-[#7a7064] bg-white p-6 text-[#5a5146]">
+                  No room posts yet.
+                </div>
+              ) : (
+                <div className="grid gap-4 md:grid-cols-2">
+                  {participantIntents.slice(0, 6).map((intent) => (
+                    <IntentCard key={intent.id} intent={intent} />
+                  ))}
+                </div>
+              )}
+            </section>
+
+            <section className="grid gap-6 xl:grid-cols-[minmax(0,0.9fr)_minmax(280px,0.7fr)]">
+              <div>
+                <div className="mb-3 flex items-end justify-between gap-4">
+                  <div>
+                    <p className="font-mono text-sm text-[#245f73]">Match table</p>
+                    <h2 className="text-2xl font-black">Useful overlaps</h2>
+                  </div>
+                  <span className="font-mono text-sm text-[#6b6257]">{matches.length} shown</span>
+                </div>
+
+                {matches.length === 0 ? (
+                  <div className="rounded-[8px] border border-dashed border-[#7a7064] bg-white p-6 text-[#5a5146]">
+                    Matches will appear here after the agents scan.
+                  </div>
+                ) : (
+                  <div className="grid gap-4">
+                    {matches.map((match) => (
+                      <MatchCard key={match.id} match={match} />
+                    ))}
+                  </div>
+                )}
+              </div>
+
+              <aside className="rounded-[8px] border border-[#16130f] bg-[#f6d66f] p-5 shadow-[6px_6px_0_#16130f]">
+                <p className="font-mono text-sm text-[#6b3129]">Room pulse</p>
+                <h2 className="mt-1 text-2xl font-black">Current read</h2>
+                <p className="mt-4 whitespace-pre-wrap text-[15px] leading-6 text-[#2f281c]">
+                  {latestSummary?.content ?? 'Waiting for a room brief.'}
+                </p>
+              </aside>
+            </section>
           </div>
-        </aside>
-      </div>
+        </section>
+      </main>
     </div>
   );
 }

@@ -10,6 +10,10 @@
  * and uses scripted decisions, so the on-stage demo never depends on an API call.
  */
 
+import { createAnthropicProvider } from './anthropicProvider';
+import { createOpenAIProvider } from './openaiProvider';
+import { createStubProvider } from './stubProvider';
+
 export type ClassifyResult = {
   label: string;
   confidence: number;
@@ -29,17 +33,14 @@ export function getProvider(): LLMProvider {
 
   const explicit = (process.env.LLM_PROVIDER ?? '').toLowerCase();
   if (explicit === 'openai' || (!explicit && process.env.OPENAI_API_KEY)) {
-    const { createOpenAIProvider } = require('./openaiProvider');
     _provider = createOpenAIProvider();
     return _provider!;
   }
   if (explicit === 'anthropic' || (!explicit && process.env.ANTHROPIC_API_KEY)) {
-    const { createAnthropicProvider } = require('./anthropicProvider');
     _provider = createAnthropicProvider();
     return _provider!;
   }
 
-  const { createStubProvider } = require('./stubProvider');
   _provider = createStubProvider();
   return _provider!;
 }
